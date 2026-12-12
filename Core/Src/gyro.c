@@ -36,7 +36,7 @@ void Gyro_WriteByte(uint8_t reg, uint8_t data)
 
 void gyroInit(Gyro* gyro_) {
     gyro_->angular_vel = 0.0;
-    gyro_->yaw_deg = 0.0;
+    gyro_->yaw_rad = 0.0;
     uint8_t who_am_i;
   
     HAL_Delay( 100 ); // wait start up
@@ -75,6 +75,6 @@ void updateGyro(Gyro* gyro_) {
     int16_t gyro_raw = (((uint16_t)zout_h<<8)&0xff00)|zout_l;
     float gyro_gain = (gyro_raw < 0) ? GYRO_GAIN_R : GYRO_GAIN_L;
     gyro_->angular_vel = gyro_gain*(GYRO_OFFSET + (float)gyro_raw / SENSITIVITY_SCALE_FACTOR)*M_PI/180.0;
-    gyro_->yaw_deg += gyro_->angular_vel * 0.001;
+    gyro_->yaw_rad += gyro_->angular_vel * 0.001;
 }
 

@@ -10,7 +10,7 @@
 
 typedef struct {
     float angular_vel; // [rad/s]
-    float yaw_deg; // [rad]
+    float yaw_rad; // [rad]
 } Gyro;
 
 uint8_t Gyro_ReadByte(uint8_t reg);
