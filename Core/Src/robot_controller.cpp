@@ -125,7 +125,7 @@ void RobotController::turn_right(uint16_t target_deg) {
     float diff = 9999.0;
     float prev_angle = AngularVelocityPID::current_angle;
     while(diff > 0) {
-      diff = (target_rad - abs(prev_angle)) - abs(AngularVelocityPID::current_angle);
+      diff = target_rad - (prev_angle - AngularVelocityPID::current_angle);
       printf("adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_deg: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", Battery::adc_bat, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.rotation_speed, motor_l.rotation_speed, motor_r.duty, motor_l.duty, target_deg, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
     }
     // AngularVelocityPID::current_angle = 0.0;
@@ -187,12 +187,12 @@ void RobotController::mainControl(){
       // printf("cur_LinearVelocityPIDvel %lf tar_vel %lf\n\r", LinearVelocityPID::current_linear_vel, LinearVelocityPID::target_linear_vel);
       // printf("current_distance: %lf angle: %lf\n\r", LinearVelocityPID::current_distance, AngularVelocityPID::current_angle);
       if(this->is_running){
-        this->straight(HALF_SECTION, true);
-        HAL_Delay(200);
-        this->turn_left(90);
-        HAL_Delay(200);
-        this->straight(HALF_SECTION, true);
-        HAL_Delay(200);
+        for (int side = 0; side < 4; ++side) {
+          this->straight(SECTION, false);
+          HAL_Delay(200);
+          this->turn_right(90);
+          HAL_Delay(200);
+        }
       }
       // モード更新し、終了
       current_mode = Mode::ModeType::WAIT;
