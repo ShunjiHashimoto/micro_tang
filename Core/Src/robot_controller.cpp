@@ -1,5 +1,6 @@
 #include "robot_controller.hpp"
 #include "usart.h"
+#include "turn_profile.hpp"
 #include <cstdio>
 
 extern ModeManager mode_manager;
@@ -121,33 +122,47 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
 }
 
 void RobotController::turn_right(uint16_t target_deg) {
-    const volatile float& yaw = gyro.yaw_rad;
-    turnStartRad = yaw;
-    AngularVelocityPID::target_angular_vel = degToRad(-150); // [rad/s]
-    const float target_rad = degToRad(target_deg);
-    float diff = target_rad;
-    while (diff > 0) {
-        diff = target_rad - (turnStartRad - yaw);
-    }
-    printf("Finished: %lf\n\r", diff);
-    turnStopRad = yaw;
-    this->allMotorStop();
+    turn(-static_cast<int>(target_deg));
 }
 
 void RobotController::turn_left(uint16_t target_deg) {
-    AngularVelocityPID::target_angular_vel = degToRad(150); // [rad/s]
-    // LinearVelocityPID::target_linear_vel = 10; //[mm/s]
-    float target_rad = degToRad(target_deg);
-    float diff = 9999.0;
-    float prev_angle = AngularVelocityPID::current_angle;
-    while(diff > 0) {
-      diff = (target_rad + prev_angle) - AngularVelocityPID::current_angle;
-      printf("adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_deg: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", Battery::adc_bat, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.rotation_speed, motor_l.rotation_speed, motor_r.duty, motor_l.duty, target_deg, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
+    turn(target_deg);
+}
+
+void RobotController::turn(int target_deg) {
+    const float direction = target_deg < 0 ? -1.0f : 1.0f;
+    const float target = fabsf(degToRad(target_deg));
+    const uint32_t timeout = TurnProfile::timeoutMs(target);
+    // TIM4割り込みで更新される角度を、旋回中も参照する。
+    const volatile float& yaw = gyro.yaw_rad;
+    turnStartRad = yaw;
+    const uint32_t start = HAL_GetTick();
+    uint32_t last = start;
+    float target_angular_speed = 0.0f;
+    AngularVelocityPID::target_angular_vel = 0.0f;
+
+    while (true) {
+        const uint32_t now = HAL_GetTick();
+        const float diff_rad = target - direction * (yaw - turnStartRad);
+        if (mode_manager.getCurrentMode() != Mode::ModeType::RUN ||
+            !std::isfinite(diff_rad) || now - start >= timeout) {
+            turnStatus = !std::isfinite(diff_rad) ? "invalid_yaw" :
+                         now - start >= timeout ? "timeout" : "cancelled";
+            mode_manager.finishRun();
+            break;
+        }
+        if (diff_rad <= 0.0f) {
+            turnStatus = "target";
+            break;
+        }
+        if (now == last) continue;
+        target_angular_speed = TurnProfile::nextAngularSpeed(
+            target_angular_speed, diff_rad, (now - last) * 0.001f);
+        AngularVelocityPID::target_angular_vel = direction * target_angular_speed;
+        last = now;
     }
-    // AngularVelocityPID::current_angle = 0.0;
-    printf("Finished: %lf\n\r", diff);
+    turnStopRad = yaw;
     this->allMotorStop();
-    return;
 }
 
 // タイマーのカウント値を基にデルタ時間を計算する関数
@@ -215,12 +230,13 @@ void RobotController::mainControl(){
           ? std::snprintf(line, sizeof(line),
                           "before_turn: vel_pid_error_sum=%.6f, w_pid_error_sum=%.6f\r\n"
                           "yaw_deg: start=%.3f, stop=%.3f, after_200ms=%.3f\r\n"
-                          "turn_deg: to_stop=%.3f, total=%.3f, after_stop=%.3f\r\n",
+                          "turn_deg: to_stop=%.3f, total=%.3f, after_stop=%.3f\r\n"
+                          "turn_status: %s\r\n",
                           linearSum, angularSum, turnStartRad * rightDeg,
                           turnStopRad * rightDeg, turnAfter200msRad * rightDeg,
                           (turnStopRad - turnStartRad) * rightDeg,
                           (turnAfter200msRad - turnStartRad) * rightDeg,
-                          (turnAfter200msRad - turnStopRad) * rightDeg)
+                          (turnAfter200msRad - turnStopRad) * rightDeg, turnStatus)
           : std::snprintf(line, sizeof(line), "before_turn: no data\r\n");
 
       // 全行のUART送信が完了したときだけLEDで知らせる。

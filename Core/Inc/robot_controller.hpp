@@ -31,6 +31,9 @@ class RobotController {
         float getCurrentAngularVel();
 
     private:
+        // 目標旋回角度[deg]（左旋回：正、右旋回：負）
+        void turn(int target_deg);
+        const char* turnStatus = "no_data";
         float turnStartRad = 0.0f;
         float turnStopRad = 0.0f;
         float turnAfter200msRad = 0.0f;
