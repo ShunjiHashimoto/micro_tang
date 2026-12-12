@@ -9,10 +9,12 @@ public:
     ModeManager();
     void initializeSwitches();
     void updateCurrentMode();
+    void finishRun();
     Mode::ModeType getCurrentMode() const;
 
 private:
-    Mode::ModeType current_mode;
+    volatile bool runFinished = false;
+    volatile Mode::ModeType current_mode;
     Mode::ModeType prev_mode;
 };
 

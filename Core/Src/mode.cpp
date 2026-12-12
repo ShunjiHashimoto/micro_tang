@@ -20,7 +20,7 @@ void ModeManager::updateCurrentMode() {
     uint8_t sw1_state = HAL_GPIO_ReadPin(SW1_GPIO_Port, SW1_Pin);
     uint8_t sw2_state = HAL_GPIO_ReadPin(SW2_GPIO_Port, SW2_Pin);
 
-    if (sw0_state == 0) {
+    if (sw0_state == 0 && !runFinished) {
         printf("Run Mode\r\n");
         current_mode = Mode::ModeType::RUN;
     } 
@@ -37,6 +37,16 @@ void ModeManager::updateCurrentMode() {
         current_mode = prev_mode;
     }
     prev_mode = current_mode;
+}
+
+// 単発走行後はリセットまで再駆動を防ぎ、ログの読み出しは許可する。
+void ModeManager::finishRun() {
+    const uint32_t mask = __get_PRIMASK();
+    __disable_irq();
+    runFinished = true;
+    current_mode = Mode::ModeType::WAIT;
+    prev_mode = Mode::ModeType::WAIT;
+    __set_PRIMASK(mask);
 }
 
 Mode::ModeType ModeManager::getCurrentMode() const {

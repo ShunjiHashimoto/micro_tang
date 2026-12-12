@@ -1,4 +1,6 @@
 #include "robot_controller.hpp"
+#include "usart.h"
+#include <cstdio>
 
 extern ModeManager mode_manager;
 extern PhotoTransSensor photo_trans_sensor;
@@ -119,19 +121,17 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
 }
 
 void RobotController::turn_right(uint16_t target_deg) {
+    const volatile float& yaw = gyro.yaw_rad;
+    turnStartRad = yaw;
     AngularVelocityPID::target_angular_vel = degToRad(-150); // [rad/s]
-    // LinearVelocityPID::target_linear_vel = 10; //[mm/s]
-    float target_rad = degToRad(target_deg);
-    float diff = 9999.0;
-    float prev_angle = AngularVelocityPID::current_angle;
-    while(diff > 0) {
-      diff = target_rad - (prev_angle - AngularVelocityPID::current_angle);
-      printf("adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_deg: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", Battery::adc_bat, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.rotation_speed, motor_l.rotation_speed, motor_r.duty, motor_l.duty, target_deg, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
+    const float target_rad = degToRad(target_deg);
+    float diff = target_rad;
+    while (diff > 0) {
+        diff = target_rad - (turnStartRad - yaw);
     }
-    // AngularVelocityPID::current_angle = 0.0;
     printf("Finished: %lf\n\r", diff);
+    turnStopRad = yaw;
     this->allMotorStop();
-    return;
 }
 
 void RobotController::turn_left(uint16_t target_deg) {
@@ -179,28 +179,58 @@ float RobotController::getCurrentAngularVel() {
 }
 
 void RobotController::mainControl(){
+    // 走行後にUSBを接続してSW6で再読出しできるよう、直近の1組だけ保持する。
+    static float linearSum = 0.0f;
+    static float angularSum = 0.0f;
+    static bool hasTurnLog = false;
     Mode::ModeType current_mode = mode_manager.getCurrentMode();
 
     if(current_mode == Mode::ModeType::RUN) {
-      // printf("tar_vel %lf cur_vel %lf, cur_angle %lf\n\r", AngularVelocityPID::target_angular_vel, this->getCurrentAngularVel(), AngularVelocityPID::current_angle);
-      // printf("duty_r %d, duty_l %d\n\r", motor_r.duty, motor_l.duty);
-      // printf("cur_LinearVelocityPIDvel %lf tar_vel %lf\n\r", LinearVelocityPID::current_linear_vel, LinearVelocityPID::target_linear_vel);
-      // printf("current_distance: %lf angle: %lf\n\r", LinearVelocityPID::current_distance, AngularVelocityPID::current_angle);
       if(this->is_running){
-        for (int side = 0; side < 4; ++side) {
-          this->straight(SECTION, false);
-          HAL_Delay(200);
-          this->turn_right(90);
-          HAL_Delay(200);
-        }
+        this->straight(SECTION, false);
+        HAL_Delay(200);
+
+        // TIM5の更新をまたがずに、旋回直前の積分値を同じ制御周期から取得する。
+        const uint32_t mask = __get_PRIMASK();
+        __disable_irq();
+        linearSum = LinearVelocityPID::vel_pid_error_sum;
+        angularSum = AngularVelocityPID::w_pid_error_sum;
+        __set_PRIMASK(mask);
+        this->turn_right(90);
+        // 静止を仮定せず、停止指令後の角度変化を同じ時間幅で比較する。
+        HAL_Delay(200);
+        const volatile float& yaw = gyro.yaw_rad;
+        turnAfter200msRad = yaw;
+        mode_manager.finishRun();
+        hasTurnLog = true;
       }
-      // モード更新し、終了
-      current_mode = Mode::ModeType::WAIT;
       return;
     }
 
     else if(current_mode == Mode::ModeType::LOG) {
-      // TODO: logは繰り返し出す必要はない
+      // ジャイロの符号を反転し、右回りを正の度数で表示する。
+      constexpr float rightDeg = -180.0f / static_cast<float>(M_PI);
+      static char line[512];
+      const int length = hasTurnLog
+          ? std::snprintf(line, sizeof(line),
+                          "before_turn: vel_pid_error_sum=%.6f, w_pid_error_sum=%.6f\r\n"
+                          "yaw_deg: start=%.3f, stop=%.3f, after_200ms=%.3f\r\n"
+                          "turn_deg: to_stop=%.3f, total=%.3f, after_stop=%.3f\r\n",
+                          linearSum, angularSum, turnStartRad * rightDeg,
+                          turnStopRad * rightDeg, turnAfter200msRad * rightDeg,
+                          (turnStopRad - turnStartRad) * rightDeg,
+                          (turnAfter200msRad - turnStartRad) * rightDeg,
+                          (turnAfter200msRad - turnStopRad) * rightDeg)
+          : std::snprintf(line, sizeof(line), "before_turn: no data\r\n");
+
+      // 全行のUART送信が完了したときだけLEDで知らせる。
+      if (length > 0 && length < static_cast<int>(sizeof(line)) &&
+          HAL_UART_Transmit(&huart3, reinterpret_cast<uint8_t*>(line),
+                            static_cast<uint16_t>(length), 100) == HAL_OK) {
+        HAL_GPIO_WritePin(Debug_LED_GPIO_Port, Debug_LED_Pin, GPIO_PIN_RESET);
+        HAL_Delay(100);
+        HAL_GPIO_WritePin(Debug_LED_GPIO_Port, Debug_LED_Pin, GPIO_PIN_SET);
+      }
       vel_log.printLog();
       HAL_Delay(2000);
       return;

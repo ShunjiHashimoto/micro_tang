@@ -29,6 +29,11 @@ class RobotController {
         float getCalculatedAngularVel();
         float getCurrentLinearVel();
         float getCurrentAngularVel();
+
+    private:
+        float turnStartRad = 0.0f;
+        float turnStopRad = 0.0f;
+        float turnAfter200msRad = 0.0f;
 };
 
 
