@@ -138,6 +138,7 @@ int main(void)
   gyroInit(&gyro);
   initInterrupt();
   updateBattery();
+  HAL_GPIO_WritePin(Debug_LED_GPIO_Port, Debug_LED_Pin, GPIO_PIN_SET);  // 初期化完了の目印
   /* USER CODE END 2 */
 
   /* Infinite loop */
