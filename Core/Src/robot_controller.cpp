@@ -146,6 +146,7 @@ void RobotController::turn(int target_deg) {
     uint32_t last = start;
     float target_angular_speed = 0.0f;
     AngularVelocityPID::target_angular_vel = 0.0f;
+    CommonMotorControl::turning_in_place = true;
 
     while (true) {
         const uint32_t now = HAL_GetTick();
@@ -167,6 +168,7 @@ void RobotController::turn(int target_deg) {
         AngularVelocityPID::target_angular_vel = direction * target_angular_speed;
         last = now;
     }
+    CommonMotorControl::turning_in_place = false;
     turnStopRad = yaw;
     this->allMotorStop();
 }

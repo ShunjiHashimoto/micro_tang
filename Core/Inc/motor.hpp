@@ -18,6 +18,7 @@
 #include "led.hpp"
 
 namespace CommonMotorControl {
+    extern volatile bool turning_in_place;
     float calcCurrentLinearVel(float rotation_speed_r, float rotation_speed_l);
     float calcTorque(float accel_mm_s2);
     void resetTargetVelocity();

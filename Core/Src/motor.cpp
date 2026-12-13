@@ -17,6 +17,7 @@ extern ModeManager mode_manager;
 Motor motor_l(htim1, Motor_Mode_Pin, GPIO_PIN_SET, MotorL_TIM1_CH1_Pin, TIM_CHANNEL_2, -1);
 Motor motor_r(htim1, Motor_Mode_Pin, GPIO_PIN_SET, MotorR_TIM1_CH3_Pin, TIM_CHANNEL_4, 1);
 LedBlink ledBlink;
+volatile bool CommonMotorControl::turning_in_place = false;
 
 extern "C" {
     void pwmControl() {
@@ -112,9 +113,16 @@ int Motor::calcDuty(float torque_nm) {
     const float boot_v = Battery::boot_voltage_v;
     if (boot_v <= 0.0f) return 0;
     const float gain = left_or_right > 0 ? MotorParam::DUTY_GAIN : 1.0f;
-    const float requested_v = gain * (MotorParam::resistance_ohm * torque_nm / MotorParam::kt_nm_per_a
+    float requested_v = gain * (MotorParam::resistance_ohm * torque_nm / MotorParam::kt_nm_per_a
                                       + MotorParam::ke_v_per_rad_s * motor_speed_rad_s);
     if (!std::isfinite(requested_v)) return 0;
+    // 壁制御や停止時には加算せず、旋回中も逆向きの制動指令はそのまま使う。
+    if (CommonMotorControl::turning_in_place) {
+        const float wheel_direction = left_or_right * AngularVelocityPID::target_angular_vel;
+        if (wheel_direction * requested_v > 0.0f) {
+            requested_v += copysignf(MotorParam::turn_friction_v, requested_v);
+        }
+    }
     // 右輪補正後に平均電圧を制限し、符号を保ったままタイマーのカウントに変換する。
     const float limit_v = fminf(MotorParam::nominal_voltage_v, boot_v);
     const float limited_v = fmaxf(-limit_v, fminf(requested_v, limit_v));

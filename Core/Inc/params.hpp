@@ -11,6 +11,7 @@ namespace MotorParam {
     constexpr float kt_nm_per_a = 1.98e-3f;
     constexpr float resistance_ohm = 1.07f;
     constexpr float nominal_voltage_v = 3.0f;
+    constexpr float turn_friction_v = 0.10f; // その場旋回の摩擦補償（試験値）
     constexpr float GEAR_RATIO = 43.0f / 13.0f;
     constexpr float mass_kg = 0.090f;
     constexpr float tire_radius_m = 0.0126f;
