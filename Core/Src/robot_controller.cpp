@@ -141,6 +141,7 @@ void RobotController::turn(int target_deg) {
     const uint32_t timeout = TurnProfile::timeoutMs(target);
     // TIM4割り込みで更新される角度を、旋回中も参照する。
     const volatile float& yaw = gyro.yaw_rad;
+    const volatile float& actual_rad_s = gyro.angular_vel;
     turnStartRad = yaw;
     const uint32_t start = HAL_GetTick();
     uint32_t last = start;
@@ -150,7 +151,9 @@ void RobotController::turn(int target_deg) {
 
     while (true) {
         const uint32_t now = HAL_GetTick();
-        const float diff_rad = target - direction * (yaw - turnStartRad);
+        const float yaw_rad = yaw;
+        const float turned_rad = direction * (yaw_rad - turnStartRad);
+        const float diff_rad = target - turned_rad;
         if (mode_manager.getCurrentMode() != Mode::ModeType::RUN ||
             !std::isfinite(diff_rad) || now - start >= timeout) {
             turnStatus = !std::isfinite(diff_rad) ? "invalid_yaw" :
@@ -158,7 +161,9 @@ void RobotController::turn(int target_deg) {
             mode_manager.finishRun();
             break;
         }
-        if (diff_rad <= 0.0f) {
+        if (TurnProfile::reachedTarget(target, turned_rad, actual_rad_s)) {
+            // 目標手前で角度と角速度の読み取りをまたいでTIM4が更新したら再判定する。
+            if (diff_rad > 0.0f && yaw != yaw_rad) continue;
             turnStatus = "target";
             break;
         }

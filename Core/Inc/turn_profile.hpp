@@ -8,6 +8,16 @@ constexpr float radPerDeg = 0.01745329252f;
 constexpr float maxRate = 150.0f * radPerDeg;       // rad/s
 constexpr float acceleration = 500.0f * radPerDeg; // rad/s²、実機評価用の初期値
 
+constexpr float angleToleranceRad = 0.3f * radPerDeg;
+constexpr float finishSpeedRadPerSec = 5.0f * radPerDeg;
+
+// 目標通過後はそのまま停止し、手前では十分に減速した場合だけ完了とする。
+inline bool reachedTarget(float targetRad, float turnedRad, float actualRadPerSec) {
+    return turnedRad >= targetRad ||
+           (turnedRad >= targetRad - angleToleranceRad &&
+            fabsf(actualRadPerSec) <= finishSpeedRadPerSec);
+}
+
 // 残り角度の中で減速して止まれる角速度の上限を逆算する。
 // 加速側の上限と比べて小さい方を採用するので、短い旋回では
 // 最高角速度に達する前に減速が始まり、定速区間がなくなる。
