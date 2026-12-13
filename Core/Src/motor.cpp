@@ -26,7 +26,7 @@ extern "C" {
             motor_l.Stop();
             return;
         }
-        const float torque_nm = CommonMotorControl::calcTorque(LinearVelocityPID::target_a);
+        const float torque_nm = CommonMotorControl::calcTorque(LinearVelocityPID::target_accel_mm_s2);
         LinearVelocityPID::current_linear_vel = CommonMotorControl::calcCurrentLinearVel(encoder_r.rotation_speed, encoder_l.rotation_speed); //[mm]
         LinearVelocityPID::current_distance += LinearVelocityPID::current_linear_vel * 0.001;; // [mm/sec]*0.001[sec]
         AngularVelocityPID::current_angular_vel  = gyro.angular_vel;
@@ -60,6 +60,7 @@ float CommonMotorControl::calcCurrentLinearVel(float rotation_speed_r, float rot
 }
 
 void CommonMotorControl::resetTargetVelocity() {
+    LinearVelocityPID::target_accel_mm_s2 = 0.0f;
     LinearVelocityPID::target_linear_vel = 0.0;
     AngularVelocityPID::target_angular_vel = 0.0;
     LinearVelocityPID::current_distance = 0.0;

@@ -28,7 +28,8 @@ namespace MotorParam {
 }
 
 namespace LinearVelocityPID {
-    extern float target_a; // 加速度
+    constexpr float accel_limit_mm_s2 = 200.0f;
+    extern volatile float target_accel_mm_s2; // 加速度
     extern float vel_pid_error_sum;
     extern float target_linear_vel;
     extern float current_linear_vel;

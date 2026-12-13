@@ -20,6 +20,7 @@ void RobotController::motorControl(float target_linear_vel, float target_angular
 }
 
 void RobotController::allMotorStop() {
+    LinearVelocityPID::target_accel_mm_s2 = 0.0f;
     LinearVelocityPID::target_linear_vel = 0.0;
     LinearVelocityPID::calculated_linear_vel = 0.0;
     AngularVelocityPID::target_angular_vel = 0.0;
@@ -40,10 +41,10 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
 
     float v_0 = LinearVelocityPID::current_linear_vel; // [mm/sec]
     float v_max = RobotControllerParam::MAX_SPEED; // [mm/sec]
-    float accel = LinearVelocityPID::target_a; // [mm/sec^2]
-    float decel = LinearVelocityPID::target_a; // [mm/sec^2]
-    float t_acc = (v_max - v_0)/accel;
-    float AL = 0.5*accel*t_acc*t_acc; // 加速距離[mm]
+    const float accel_mm_s2 = LinearVelocityPID::accel_limit_mm_s2; // [mm/sec^2]
+    const float decel_mm_s2 = LinearVelocityPID::accel_limit_mm_s2; // [mm/sec^2]
+    float t_acc = (v_max - v_0)/accel_mm_s2;
+    float AL = 0.5*accel_mm_s2*t_acc*t_acc; // 加速距離[mm]
     float CL = target_distance - AL*2; // 定速距離[mm]
     if(CL <= 0) {
       CL = 0.0;
@@ -93,9 +94,11 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
 
       // 目標距離に到達するまで走行し続ける
       if(diff < RobotControllerParam::MIN_DISTANCE_TO_RUN) break;
+      float target_accel_mm_s2 = 0.0f;
       // 加速区間
       if(LinearVelocityPID::current_distance < AL){
-        LinearVelocityPID::target_linear_vel += accel*delta_time;
+        LinearVelocityPID::target_linear_vel += accel_mm_s2*delta_time;
+        if (LinearVelocityPID::target_linear_vel < v_max) target_accel_mm_s2 = accel_mm_s2;
         // printf("accel, diff: %lf, target_vel: %lf, delta_time: %lf\n\r", diff, LinearVelocityPID::target_linear_vel, delta_time);
       }
       // 定速区間
@@ -105,15 +108,17 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
       }
       // 減速区間
       else if (LinearVelocityPID::current_distance > (AL+CL) && LinearVelocityPID::current_distance <= (AL+CL+DL)) {
-        LinearVelocityPID::target_linear_vel -= decel*delta_time;
+        LinearVelocityPID::target_linear_vel -= decel_mm_s2*delta_time;
         if(LinearVelocityPID::target_linear_vel < LinearVelocityPID::MIN_SPEED) {
           LinearVelocityPID::target_linear_vel = LinearVelocityPID::MIN_SPEED;
         }
+        if (LinearVelocityPID::target_linear_vel > LinearVelocityPID::MIN_SPEED) target_accel_mm_s2 = -decel_mm_s2;
         // printf("decel, diff: %lf, target_vel: %lf, delta_time: %lf\n\r", diff, LinearVelocityPID::target_linear_vel, delta_time);
       }
-      printf("photo_diff: %d, adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", photo_trans_sensor.getDiffADCBothWall() + ADCParam::SENSOR_OFFSET, Battery::boot_voltage_v, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.motor_speed_rad_s, motor_l.motor_speed_rad_s, motor_r.duty_ticks, motor_l.duty_ticks, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
+      LinearVelocityPID::target_accel_mm_s2 = target_accel_mm_s2;
       if(LinearVelocityPID::target_linear_vel > v_max) LinearVelocityPID::target_linear_vel = v_max;
       if(LinearVelocityPID::target_linear_vel < 0) LinearVelocityPID::target_linear_vel = 0.0;
+      printf("photo_diff: %d, adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", photo_trans_sensor.getDiffADCBothWall() + ADCParam::SENSOR_OFFSET, Battery::boot_voltage_v, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.motor_speed_rad_s, motor_l.motor_speed_rad_s, motor_r.duty_ticks, motor_l.duty_ticks, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
     }
     // LinearVelocityPID::current_distance = 0.0;
     printf("stop\n\r");
@@ -130,6 +135,7 @@ void RobotController::turn_left(uint16_t target_deg) {
 }
 
 void RobotController::turn(int target_deg) {
+    LinearVelocityPID::target_accel_mm_s2 = 0.0f;
     const float direction = target_deg < 0 ? -1.0f : 1.0f;
     const float target = fabsf(degToRad(target_deg));
     const uint32_t timeout = TurnProfile::timeoutMs(target);
