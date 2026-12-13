@@ -139,6 +139,9 @@ void RobotController::turn(int target_deg) {
     const float direction = target_deg < 0 ? -1.0f : 1.0f;
     const float target = fabsf(degToRad(target_deg));
     const uint32_t timeout = TurnProfile::timeoutMs(target);
+    constexpr float timeoutToleranceRad = 2.0f * TurnProfile::radPerDeg;
+    // 1周分の累積角をfloatで差し引くときの境界の丸め誤差（約0.00006°）。
+    constexpr float roundingRad = 1.0e-6f;
     // TIM4割り込みで更新される角度を、旋回中も参照する。
     const volatile float& yaw = gyro.yaw_rad;
     const volatile float& actual_rad_s = gyro.angular_vel;
@@ -154,11 +157,17 @@ void RobotController::turn(int target_deg) {
         const float yaw_rad = yaw;
         const float turned_rad = direction * (yaw_rad - turnStartRad);
         const float diff_rad = target - turned_rad;
-        if (mode_manager.getCurrentMode() != Mode::ModeType::RUN ||
-            !std::isfinite(diff_rad) || now - start >= timeout) {
-            turnStatus = !std::isfinite(diff_rad) ? "invalid_yaw" :
-                         now - start >= timeout ? "timeout" : "cancelled";
+        if (mode_manager.getCurrentMode() != Mode::ModeType::RUN || !std::isfinite(diff_rad)) {
+            turnStatus = !std::isfinite(diff_rad) ? "invalid_yaw" : "cancelled";
             mode_manager.finishRun();
+            break;
+        }
+        if (now - start >= timeout) {
+            turnStatus = "timeout";
+            // 旋回は必ず終了し、目標との差が2°以内なら次の辺へ進めるようRUNを保つ。
+            if (fabsf(diff_rad) > timeoutToleranceRad + roundingRad) {
+                mode_manager.finishRun();
+            }
             break;
         }
         if (TurnProfile::reachedTarget(target, turned_rad, actual_rad_s)) {
@@ -215,7 +224,7 @@ void RobotController::mainControl(){
 
     if(current_mode == Mode::ModeType::RUN) {
       if(this->is_running){
-        // 右回りで1周。旋回タイムアウト時はturn()がRUNを解除するので次の辺へ進まない。
+        // 右回りで1周。中止や大きな旋回誤差でRUNが解除されたら次の辺へ進まない。
         for (int side = 0; side < 4; ++side) {
           if (mode_manager.getCurrentMode() != Mode::ModeType::RUN) break;
           this->straight(SECTION, false);
@@ -235,6 +244,7 @@ void RobotController::mainControl(){
           const volatile float& yaw = gyro.yaw_rad;
           turnAfter200msRad = yaw;
           hasTurnLog = true;
+          if (!std::isfinite(turnAfter200msRad)) break;
         }
         mode_manager.finishRun();
       }
