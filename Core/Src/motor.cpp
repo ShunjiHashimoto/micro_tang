@@ -78,9 +78,9 @@ Motor::Motor(TIM_HandleTypeDef &htim_x, uint16_t mode_channel, GPIO_PinState mod
 float Motor::calcMotorSpeed(float calculated_linear_vel, float calculated_angular_vel){
     // w_R = v/r + (tread/2r)*w       
     // v: 線形速度[m/s]、r:タイヤ半径[m]、tread: トレッド幅[m], 2:車体の角速度[rad/s]
-    // float vel = calculated_linear_vel*0.001 + left_or_right*(MotorParam::TREAD_WIDTH/2)*calculated_angular_vel; // [mm/s]
+    // float vel = calculated_linear_vel*0.001 + left_or_right*(MotorParam::tread_width_m/2)*calculated_angular_vel; // [mm/s]
     // float rotation_speed = (vel/MotorParam::r)*MotorParam::GEAR_RATIO*60/(2*M_PI);
-    float rotation_speed = (calculated_linear_vel*0.001/MotorParam::r) + left_or_right*(MotorParam::TREAD_WIDTH/(2*MotorParam::r))*calculated_angular_vel;
+    float rotation_speed = (calculated_linear_vel*0.001/MotorParam::r) + left_or_right*(MotorParam::tread_width_m/(2*MotorParam::r))*calculated_angular_vel;
     // ギア比を考慮
     return rotation_speed*MotorParam::GEAR_RATIO;
 }

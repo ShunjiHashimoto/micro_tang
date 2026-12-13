@@ -18,7 +18,7 @@ namespace MotorParam {
     const int bit = 4096; //
     const float stm32_vat = 3.3;
     const float BAT_RATIO = (25.0/10.0)*(stm32_vat/bit); // 電圧倍率(分圧)*（12bit=4096/3.3V)
-    const float TREAD_WIDTH = 6.5/1000;
+    const float tread_width_m = 65.0f / 1000.0f; // 左右タイヤの中心間距離 [m]
     const uint8_t RATE = 1;
     const float PULSE_PER_TIRE_ONEROTATION = 54193.2; // タイヤ一回転あたりのパルス数：4096*4*(43/13) = 54193.2..
     const float DUTY_GAIN = 1.1; // 右モータのゲイン
@@ -52,8 +52,8 @@ namespace AngularVelocityPID {
     extern float current_angular_vel;
     extern float calculated_angular_vel;
     extern float current_angle;
-    const float Kp = 100.0;
-    const float Ki = 0.8;
+    const float Kp = 10.0f;
+    const float Ki = 0.08f;
     const float Kd = 0.0;
     // TODO: PIDのパラメータ調整
     const uint16_t MAX_PID_ERROR_SUM = 60;
