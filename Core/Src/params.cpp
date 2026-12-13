@@ -18,7 +18,7 @@ namespace AngularVelocityPID {
 }
 
 namespace Battery {
-    float adc_bat = 0.0;
+    float boot_voltage_v = 0.0;
 }
 
 namespace Mode {

@@ -85,7 +85,7 @@ void updateBattery(){
   // バッテリー電圧の取得
   HAL_ADC_Start(&hadc2);
   HAL_ADC_PollForConversion(&hadc2, 1000);
-  Battery::adc_bat = HAL_ADC_GetValue(&hadc2) * MotorParam::BAT_RATIO;
+  Battery::boot_voltage_v = HAL_ADC_GetValue(&hadc2) * MotorParam::BAT_RATIO;
 }
 /* USER CODE END 0 */
 

@@ -19,7 +19,7 @@
 
 namespace CommonMotorControl {
     float calcCurrentLinearVel(float rotation_speed_r, float rotation_speed_l);
-    float calcTorque(float target_a);
+    float calcTorque(float accel_mm_s2);
     void resetTargetVelocity();
 }
 
@@ -33,11 +33,11 @@ public:
      * @param duty_channel デューティ比のPin指定
     */
     Motor(TIM_HandleTypeDef &htim_x, uint16_t mode_channel, GPIO_PinState mode, uint16_t direction_channel, uint16_t duty_channel, int16_t left_or_right);
-    float rotation_speed;
-    int duty;
+    float motor_speed_rad_s;
+    int duty_ticks;
 
     float calcMotorSpeed(float calculated_linear_vel, float calculated_angular_vel);
-    int calcDuty(float torque);
+    int calcDuty(float torque_nm);
     static float linearVelocityPIDControl(float target_linear_vel, float current_linear_vel, float &pid_error_sum);
     static float angularVelocityPIDControl(float target_angular_vel, float current_angular_vel, float &pid_error_sum);
 

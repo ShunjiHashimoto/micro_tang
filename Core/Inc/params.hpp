@@ -6,15 +6,13 @@
 #define SECTION		(180)
 
 namespace MotorParam {
-    // const float Ke = (2*3.1415926/60)*(0.207/1000.0); // 逆起電圧定数[V*s/rad], 0.00002168
-    const float Ke = (2*3.1415926/60)*0.207; // 逆起電圧定数[V*s/rad], 0.00002168
-    // const float Kt = 1.98/1000.0;   // トルク定数[Nm/A]
-    const float Kt = 1.98;   // トルク定数[Nm/A]
-    const float R = 1.07;         // 巻線抵抗[Ω]
-    const float GEAR_RATIO = 43.0/13.0;        // ギア比
-    // const float m = 90.0/1000.0;
-    const float m = 90.0; // [g]
-    const float r = (12.0 + 0.6)*0.001;  // タイヤ半径[m], 両面テープの厚さ分0.1*2
+    // FAULHABER 1717T003SR。mV/rpmをV/(rad/s)、mNm/AをNm/Aに換算する。
+    constexpr float ke_v_per_rad_s = 0.207e-3f * 60.0f / (2.0f * 3.14159265f);
+    constexpr float kt_nm_per_a = 1.98e-3f;
+    constexpr float resistance_ohm = 1.07f;
+    constexpr float GEAR_RATIO = 43.0f / 13.0f;
+    constexpr float mass_kg = 0.090f;
+    constexpr float tire_radius_m = 0.0126f;
     const int bit = 4096; //
     const float stm32_vat = 3.3;
     const float BAT_RATIO = (25.0/10.0)*(stm32_vat/bit); // 電圧倍率(分圧)*（12bit=4096/3.3V)
@@ -61,7 +59,7 @@ namespace AngularVelocityPID {
 }
 
 namespace Battery {
-    extern float adc_bat;
+    extern float boot_voltage_v;
 }
 
 namespace RobotControllerParam {
