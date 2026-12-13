@@ -58,7 +58,7 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
     this->allMotorStop();
     this->is_running = true;
 
-    while (true) {
+    while (mode_manager.getCurrentMode() == Mode::ModeType::RUN) {
       unsigned long current_count = __HAL_TIM_GET_COUNTER(&htim9);
       float delta_time = calculateDeltaTime(current_count, prev_count, 10000); // タイマーの最大カウント値を10000と仮定
       total_time += delta_time;
@@ -215,22 +215,28 @@ void RobotController::mainControl(){
 
     if(current_mode == Mode::ModeType::RUN) {
       if(this->is_running){
-        this->straight(SECTION, false);
-        HAL_Delay(200);
+        // 右回りで1周。旋回タイムアウト時はturn()がRUNを解除するので次の辺へ進まない。
+        for (int side = 0; side < 4; ++side) {
+          if (mode_manager.getCurrentMode() != Mode::ModeType::RUN) break;
+          this->straight(SECTION, false);
+          HAL_Delay(200);
 
-        // TIM5の更新をまたがずに、旋回直前の積分値を同じ制御周期から取得する。
-        const uint32_t mask = __get_PRIMASK();
-        __disable_irq();
-        linearSum = LinearVelocityPID::vel_pid_error_sum;
-        angularSum = AngularVelocityPID::w_pid_error_sum;
-        __set_PRIMASK(mask);
-        this->turn_right(90);
-        // 静止を仮定せず、停止指令後の角度変化を同じ時間幅で比較する。
-        HAL_Delay(200);
-        const volatile float& yaw = gyro.yaw_rad;
-        turnAfter200msRad = yaw;
+          if (mode_manager.getCurrentMode() != Mode::ModeType::RUN) break;
+
+          // TIM5の更新をまたがずに、旋回直前の積分値を同じ制御周期から取得する。
+          const uint32_t mask = __get_PRIMASK();
+          __disable_irq();
+          linearSum = LinearVelocityPID::vel_pid_error_sum;
+          angularSum = AngularVelocityPID::w_pid_error_sum;
+          __set_PRIMASK(mask);
+          this->turn_right(90);
+          // 静止を仮定せず、停止指令後の角度変化を同じ時間幅で比較する。
+          HAL_Delay(200);
+          const volatile float& yaw = gyro.yaw_rad;
+          turnAfter200msRad = yaw;
+          hasTurnLog = true;
+        }
         mode_manager.finishRun();
-        hasTurnLog = true;
       }
       return;
     }
