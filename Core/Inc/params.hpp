@@ -52,8 +52,8 @@ namespace AngularVelocityPID {
     extern float current_angular_vel;
     extern float calculated_angular_vel;
     extern float current_angle;
-    const float Kp = 10.0f;
-    const float Ki = 0.08f;
+    const float Kp = 18.0f;
+    const float Ki = 0.14f;
     const float Kd = 0.0;
     // TODO: PIDのパラメータ調整
     const uint16_t MAX_PID_ERROR_SUM = 60;
