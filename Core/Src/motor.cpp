@@ -6,6 +6,7 @@
  */
 
 #include "motor.hpp"
+#include <cmath>
 
 extern Encoder encoder_r;
 extern Encoder encoder_l;
@@ -38,7 +39,7 @@ extern "C" {
         motor_l.motor_speed_rad_s = motor_l.calcMotorSpeed(LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel);
         const int duty_r_ticks = motor_r.calcDuty(torque_nm);
         const int duty_l_ticks = motor_l.calcDuty(torque_nm);
-        motor_r.duty_ticks = abs(duty_r_ticks)*MotorParam::DUTY_GAIN;
+        motor_r.duty_ticks = abs(duty_r_ticks);
         motor_l.duty_ticks = abs(duty_l_ticks);
         motor_r.Run(duty_r_ticks < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
         motor_l.Run(duty_l_ticks < 0 ? GPIO_PIN_RESET : GPIO_PIN_SET);
@@ -108,8 +109,17 @@ float Motor::angularVelocityPIDControl(float target_angular_vel, float current_a
 
 int Motor::calcDuty(float torque_nm) {
     // https://github.com/meganetaaan/M5Mouse/blob/master/mouse/motor.js
-    return 100*(MotorParam::resistance_ohm * torque_nm / MotorParam::kt_nm_per_a
-                + MotorParam::ke_v_per_rad_s * motor_speed_rad_s) / Battery::boot_voltage_v;
+    const float boot_v = Battery::boot_voltage_v;
+    if (boot_v <= 0.0f) return 0;
+    const float gain = left_or_right > 0 ? MotorParam::DUTY_GAIN : 1.0f;
+    const float requested_v = gain * (MotorParam::resistance_ohm * torque_nm / MotorParam::kt_nm_per_a
+                                      + MotorParam::ke_v_per_rad_s * motor_speed_rad_s);
+    if (!std::isfinite(requested_v)) return 0;
+    // 右輪補正後に平均電圧を制限し、符号を保ったままタイマーのカウントに変換する。
+    const float limit_v = fminf(MotorParam::nominal_voltage_v, boot_v);
+    const float limited_v = fmaxf(-limit_v, fminf(requested_v, limit_v));
+    const uint32_t period_ticks = htim_x.Init.Period + 1;
+    return static_cast<int>(period_ticks * limited_v / boot_v);
 }
 
 void Motor::Run(GPIO_PinState direction) {
