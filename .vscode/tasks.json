@@ -1,0 +1,45 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "STM32: Build",
+            "type": "process",
+            "command": "make",
+            "args": ["-C", "Debug", "-j4", "all"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "PATH": "/opt/st/stm32cubeide_1.14.0/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.11.3.rel1.linux64_1.1.100.202309141235/tools/bin:${env:PATH}"
+                }
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["relative", "${workspaceFolder}/Debug"]
+            }
+        },
+        {
+            "label": "STM32: List ST-Link",
+            "type": "process",
+            "command": "${env:HOME}/st/stm32cubeclt/STM32CubeProgrammer/bin/STM32_Programmer_CLI",
+            "args": ["-l", "stlink"],
+            "problemMatcher": []
+        },
+        {
+            "label": "STM32: Flash",
+            "detail": "Build, write and verify the firmware, then reset the mouse to run it. Stop CubeIDE debugging first.",
+            "type": "process",
+            "command": "${env:HOME}/st/stm32cubeclt/STM32CubeProgrammer/bin/STM32_Programmer_CLI",
+            "args": [
+                "-c", "port=SWD", "mode=UR", "reset=HWrst",
+                "-w", "${workspaceFolder}/Debug/micro_tang.elf",
+                "-v", "-rst"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "STM32: Build",
+            "dependsOrder": "sequence",
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated" }
+        }
+    ]
+}
