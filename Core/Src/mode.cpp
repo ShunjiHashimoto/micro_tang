@@ -20,6 +20,15 @@ void ModeManager::updateCurrentMode() {
     uint8_t sw1_state = HAL_GPIO_ReadPin(SW1_GPIO_Port, SW1_Pin);
     uint8_t sw2_state = HAL_GPIO_ReadPin(SW2_GPIO_Port, SW2_Pin);
 
+    if (ADCParam::WALL_SENSOR_MONITOR) {
+        // SW7を優先し、SW6を押したまま停止しても再開しない。
+        static bool log_pressed = false;
+        if (sw2_state == 0) current_mode = Mode::ModeType::WAIT;
+        else if (sw1_state == 0 && !log_pressed) current_mode = Mode::ModeType::LOG;
+        log_pressed = sw1_state == 0;
+        return;
+    }
+
     if (sw0_state == 0 && !runFinished) {
         printf("Run Mode\r\n");
         current_mode = Mode::ModeType::RUN;

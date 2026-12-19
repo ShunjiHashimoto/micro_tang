@@ -52,45 +52,44 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
     }
     float DL = target_distance - AL - CL; // 減速距離[mm]
 
-    // 1カウントあたり20μs（TIM9）, 200msごとにオーバーフロー 
-    unsigned long prev_count = 0; 
+    // TIM9は1カウント10μs。直進開始前の経過時間は含めない。
+    unsigned long prev_count = __HAL_TIM_GET_COUNTER(&htim9);
     float total_time = 0.0;
     this->allMotorStop();
     this->is_running = true;
 
     while (mode_manager.getCurrentMode() == Mode::ModeType::RUN) {
       unsigned long current_count = __HAL_TIM_GET_COUNTER(&htim9);
-      float delta_time = calculateDeltaTime(current_count, prev_count, 10000); // タイマーの最大カウント値を10000と仮定
+      unsigned long last_count = prev_count;
+      float delta_time = calculateDeltaTime(current_count, last_count, 10000); // タイマーの最大カウント値を10000と仮定
+      // 前回の指令更新から1ms経過するまで、
+      // 目標速度と壁制御の計算をスキップする。
+      if (is_wall_control && delta_time < 0.001f) continue;
       total_time += delta_time;
       prev_count = current_count;
       float diff = target_distance - LinearVelocityPID::current_distance;
       AngularVelocityPID::w_pid_error_sum = 0.0;
       
-      // 壁の有無を確認し制御を行う
-      int16_t sensor_diff = 0;
-      // 両壁なし
-      if(!is_wall_control || photo_trans_sensor.getCurrentADC(2) < 100 && photo_trans_sensor.getCurrentADC(1) < 100) {
-          // AngularVelocityPID::target_angular_vel = 0.0;
-          printf("others 1: %d, 2: %d, \n\r", photo_trans_sensor.getCurrentADC(1), photo_trans_sensor.getCurrentADC(2));
+      const int left_front_adc = photo_trans_sensor.getCurrentADC(2);
+      const int right_front_adc = photo_trans_sensor.getCurrentADC(1);
+      const bool has_left_wall = left_front_adc > ADCParam::WALL_THRESHOLD;
+      const bool has_right_wall = right_front_adc > ADCParam::WALL_THRESHOLD;
+
+      // 壁なし・補正無効時は、直前の旋回指令を残さない。
+      float wall_angular_vel_rad_s = 0.0f;
+      if (is_wall_control) {
+          if (has_left_wall && has_right_wall) {
+              const int wall_sensor_error = (right_front_adc - left_front_adc) - ADCParam::SENSOR_OFFSET;
+              wall_angular_vel_rad_s = wall_sensor_error * ADCParam::SENSOR_GAIN;
+          } else if (ADCParam::ENABLE_SINGLE_WALL_CONTROL && has_right_wall) {
+              const int16_t wall_sensor_error = photo_trans_sensor.getDiffADCRightOneWall();
+              wall_angular_vel_rad_s = 2 * wall_sensor_error * ADCParam::SENSOR_GAIN_R;
+          } else if (ADCParam::ENABLE_SINGLE_WALL_CONTROL && has_left_wall) {
+              const int16_t wall_sensor_error = photo_trans_sensor.getDiffADCLeftOneWall();
+              wall_angular_vel_rad_s = -wall_sensor_error * ADCParam::SENSOR_GAIN_L;
+          }
       }
-      // 両壁あり
-      else if(photo_trans_sensor.getCurrentADC(2) > 100 && photo_trans_sensor.getCurrentADC(1) > 100){
-          sensor_diff = photo_trans_sensor.getDiffADCBothWall();
-          AngularVelocityPID::target_angular_vel = sensor_diff*ADCParam::SENSOR_GAIN;
-          printf("both sensor diff %d\n\r", sensor_diff);
-      }
-      // 左壁無し、右壁制御
-      else if(photo_trans_sensor.getCurrentADC(2) < 100){
-          sensor_diff = photo_trans_sensor.getDiffADCRightOneWall();
-          AngularVelocityPID::target_angular_vel = 2*sensor_diff*ADCParam::SENSOR_GAIN_R;
-          printf("right sensor diff %d\n\r", sensor_diff);
-      }
-      // 右壁無し、左壁制御
-      else if(photo_trans_sensor.getCurrentADC(1) < 100){
-          sensor_diff = photo_trans_sensor.getDiffADCLeftOneWall();
-          AngularVelocityPID::target_angular_vel = -sensor_diff*ADCParam::SENSOR_GAIN_L;
-          printf("left sensor diff %d\n\r", sensor_diff);
-      }
+      AngularVelocityPID::target_angular_vel = wall_angular_vel_rad_s;
 
       // 目標距離に到達するまで走行し続ける
       if(diff < RobotControllerParam::MIN_DISTANCE_TO_RUN) break;
@@ -118,11 +117,11 @@ void RobotController::straight(float target_distance, bool is_wall_control) { //
       LinearVelocityPID::target_accel_mm_s2 = target_accel_mm_s2;
       if(LinearVelocityPID::target_linear_vel > v_max) LinearVelocityPID::target_linear_vel = v_max;
       if(LinearVelocityPID::target_linear_vel < 0) LinearVelocityPID::target_linear_vel = 0.0;
-      printf("photo_diff: %d, adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", photo_trans_sensor.getDiffADCBothWall() + ADCParam::SENSOR_OFFSET, Battery::boot_voltage_v, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.motor_speed_rad_s, motor_l.motor_speed_rad_s, motor_r.duty_ticks, motor_l.duty_ticks, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
+      if (!is_wall_control) printf("photo_diff: %d, adc_bat: %lf, calculated_linear_vel: %lf, calculated_angular_vel: %lf, motor_r.rotation_speed: %lf, motor_l.rotation_speed: %lf, motor_r.duty: %d, motor_l.duty: %d, target_angular_vel: %lf, current_angular_vel: %lf, current_deg: %d, diff: %lf\n\r", photo_trans_sensor.getDiffADCBothWall() + ADCParam::SENSOR_OFFSET, Battery::boot_voltage_v, LinearVelocityPID::calculated_linear_vel, AngularVelocityPID::calculated_angular_vel, motor_r.motor_speed_rad_s, motor_l.motor_speed_rad_s, motor_r.duty_ticks, motor_l.duty_ticks, AngularVelocityPID::target_angular_vel, AngularVelocityPID::current_angular_vel, radToDeg(AngularVelocityPID::current_angle), diff);
     }
     // LinearVelocityPID::current_distance = 0.0;
-    printf("stop\n\r");
     this->allMotorStop();
+    if (!is_wall_control) printf("stop\n\r");
     return;
 }
 
@@ -222,8 +221,29 @@ void RobotController::mainControl(){
     static bool hasTurnLog = false;
     Mode::ModeType current_mode = mode_manager.getCurrentMode();
 
+    if (ADCParam::WALL_SENSOR_MONITOR) {
+        static uint32_t last_output_ms = 0;
+        const uint32_t now_ms = HAL_GetTick();
+        if (current_mode != Mode::ModeType::LOG || now_ms - last_output_ms < 100U) return;
+        last_output_ms = now_ms;
+
+        // 調整用の差はオフセットを引かず、表示した左右の値から計算する。
+        const int left_front_adc = photo_trans_sensor.getCurrentADC(2);
+        const int right_front_adc = photo_trans_sensor.getCurrentADC(1);
+        printf("wall_adc: LL=%d, LF=%d, RF=%d, RR=%d, diff=%d\r\n",
+               photo_trans_sensor.getCurrentADC(0), left_front_adc, right_front_adc,
+               photo_trans_sensor.getCurrentADC(3), right_front_adc - left_front_adc);
+        return;
+    }
+
     if(current_mode == Mode::ModeType::RUN) {
       if(this->is_running){
+        constexpr bool wall_straight_test = true;
+        if (wall_straight_test) {
+          this->straight(SECTION, true);
+          mode_manager.finishRun();
+          return;
+        }
         // 右回りで1周。中止や大きな旋回誤差でRUNが解除されたら次の辺へ進まない。
         for (int side = 0; side < 4; ++side) {
           if (mode_manager.getCurrentMode() != Mode::ModeType::RUN) break;
@@ -266,7 +286,11 @@ void RobotController::mainControl(){
                           (turnStopRad - turnStartRad) * rightDeg,
                           (turnAfter200msRad - turnStartRad) * rightDeg,
                           (turnAfter200msRad - turnStopRad) * rightDeg, turnStatus)
-          : std::snprintf(line, sizeof(line), "before_turn: no data\r\n");
+          // 走行前はTIM7が順番に更新している各センサーの最新値を左から順に表示する。
+          : std::snprintf(line, sizeof(line),
+                          "wall_adc: LL=%d, LF=%d, RF=%d, RR=%d\r\n",
+                          photo_trans_sensor.getCurrentADC(0), photo_trans_sensor.getCurrentADC(2),
+                          photo_trans_sensor.getCurrentADC(1), photo_trans_sensor.getCurrentADC(3));
 
       // 全行のUART送信が完了したときだけLEDで知らせる。
       if (length > 0 && length < static_cast<int>(sizeof(line)) &&

@@ -83,14 +83,21 @@ namespace Mode {
 }
 
 namespace ADCParam {
+    // LED調整中はSW5を無効にする。通常走行に戻すときはfalseで再ビルドする。
+    constexpr bool WALL_SENSOR_MONITOR = false;
     // 左センサadc_val[0]: 中心, 50~72   | 左壁, 297~310 | 右壁, 27~48   | 前壁, 770~778 
     // 右センサadc_val[3]: 中心, 27~40   | 左壁, 6~10    | 右壁, 528~531 | 前壁, 650~651
     // 左前センサadc_val[2]: 中心, 360~373 | 左壁, 413~427 | 右壁, 244~256
     // 右前センサadc_val[1]: 中心, 555~564 | 左壁, 265~271 | 右壁, 1320~1336 
-    const int SENSOR_OFFSET = +564-373;
+    // LED調整後の通路中央での測定値（RF 710 − LF 727 = −17）。
+    constexpr int SENSOR_OFFSET = -17;
+    constexpr int WALL_THRESHOLD = 100;
+    constexpr float SENSOR_GAIN = 0.0005f; // [rad/s/count] 両壁制御の試験値
+
+    // 両壁制御の単独試験中。片壁制御を使う前に左右の基準値、偏差の符号、左ゲインの整数除算を見直す。
+    constexpr bool ENABLE_SINGLE_WALL_CONTROL = false;
     const int SENSOR_OFFSET_L = 373;
     const int SENSOR_OFFSET_R = 564;
-    const float SENSOR_GAIN = 2.61666/1000; // 2.61666 → 1000
     const float SENSOR_GAIN_R = 1.0/1000; // 2.61666 → 1000
     const float SENSOR_GAIN_L = 5/1000; // 2.61666 → 1000
     const int SENSOR_COUNT = 4;
